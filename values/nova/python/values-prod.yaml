@@ -1,0 +1,4 @@
+replicaCount: 2
+ingress:
+  alb:
+    groupOrder: 7
