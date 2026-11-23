@@ -1,0 +1,70 @@
+name: Claim deploy slot
+description: Claim a DynamoDB FREE/BUSY lease for an environment (same holder may refresh).
+
+inputs:
+  iam-role-arn:
+    description: IAM role ARN for OIDC (needs dynamodb UpdateItem/GetItem)
+    required: true
+  table-name:
+    description: DynamoDB table name
+    required: true
+  aws-region:
+    description: AWS region of the table
+    required: true
+  environment:
+    description: Environment key (e.g. qa)
+    required: true
+  holder:
+    description: Lease owner (usually branch name)
+    required: true
+  holder-sha:
+    description: Commit SHA when claiming
+    required: true
+  claimed-by:
+    description: Actor claiming the slot
+    required: true
+  run-url:
+    description: GitHub Actions run URL
+    required: false
+    default: ""
+  repository:
+    description: owner/name of the caller repo
+    required: false
+    default: ""
+  ttl-hours:
+    description: Lease length in hours
+    required: false
+    default: "8"
+  note:
+    description: Optional note stored on the item
+    required: false
+    default: ""
+  teams-webhook:
+    description: Teams webhook URL (TEAMS_WEBHOOK_BRANCHING); optional
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ inputs.iam-role-arn }}
+        aws-region: ${{ inputs.aws-region }}
+
+    - name: Claim slot
+      shell: bash
+      env:
+        DEPLOY_SLOT_TABLE: ${{ inputs.table-name }}
+        DEPLOY_SLOT_REGION: ${{ inputs.aws-region }}
+        ENV_NAME: ${{ inputs.environment }}
+        HOLDER: ${{ inputs.holder }}
+        HOLDER_SHA: ${{ inputs.holder-sha }}
+        CLAIMED_BY: ${{ inputs.claimed-by }}
+        RUN_URL: ${{ inputs.run-url }}
+        REPO: ${{ inputs.repository }}
+        TTL_HOURS: ${{ inputs.ttl-hours }}
+        NOTE: ${{ inputs.note }}
+        TEAMS_WEBHOOK: ${{ inputs.teams-webhook }}
+      run: bash "${{ github.action_path }}/claim.sh"

@@ -1,0 +1,89 @@
+# Reusable: claim a DynamoDB deploy-slot lease (policy A — hold until release/TTL).
+# Optional Teams notify via TEAMS_WEBHOOK_BRANCHING.
+
+name: Deploy slot — claim
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: Environment key (e.g. qa)
+        required: true
+        type: string
+      holder:
+        description: Lease owner (usually branch name)
+        required: true
+        type: string
+      holder_sha:
+        description: Commit SHA
+        required: true
+        type: string
+      table_name:
+        description: DynamoDB table (empty = repo var DEPLOY_SLOT_TABLE or nova-deploy-slots)
+        required: false
+        type: string
+        default: ""
+      aws_region:
+        description: Table region (empty = repo var DEPLOY_SLOT_REGION or ap-south-1)
+        required: false
+        type: string
+        default: ""
+      ttl_hours:
+        description: Lease hours (empty = repo var DEPLOY_SLOT_TTL_HOURS or 8)
+        required: false
+        type: string
+        default: ""
+      note:
+        description: Optional note on the item
+        required: false
+        type: string
+        default: ""
+    secrets:
+      IAM_ROLE_ARN:
+        required: true
+      TEAMS_WEBHOOK_BRANCHING:
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  claim:
+    name: Claim ${{ inputs.environment }} slot
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resolve table / region / TTL
+        id: cfg
+        env:
+          IN_TABLE: ${{ inputs.table_name }}
+          IN_REGION: ${{ inputs.aws_region }}
+          IN_TTL: ${{ inputs.ttl_hours }}
+          VAR_TABLE: ${{ vars.DEPLOY_SLOT_TABLE }}
+          VAR_REGION: ${{ vars.DEPLOY_SLOT_REGION }}
+          VAR_TTL: ${{ vars.DEPLOY_SLOT_TTL_HOURS }}
+        run: |
+          set -euo pipefail
+          TABLE="${IN_TABLE:-${VAR_TABLE:-nova-deploy-slots}}"
+          REGION="${IN_REGION:-${VAR_REGION:-ap-south-1}}"
+          TTL="${IN_TTL:-${VAR_TTL:-8}}"
+          echo "table=$TABLE" >> "$GITHUB_OUTPUT"
+          echo "region=$REGION" >> "$GITHUB_OUTPUT"
+          echo "ttl=$TTL" >> "$GITHUB_OUTPUT"
+
+      - name: Claim deploy slot
+        uses: Ennovative-Genix/sgx-github-actions/deploy-slots/claim@chore/branching-strategy
+        with:
+          iam-role-arn: ${{ secrets.IAM_ROLE_ARN }}
+          table-name: ${{ steps.cfg.outputs.table }}
+          aws-region: ${{ steps.cfg.outputs.region }}
+          environment: ${{ inputs.environment }}
+          holder: ${{ inputs.holder }}
+          holder-sha: ${{ inputs.holder_sha }}
+          claimed-by: ${{ github.actor }}
+          run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          repository: ${{ github.repository }}
+          ttl-hours: ${{ steps.cfg.outputs.ttl }}
+          note: ${{ inputs.note }}
+          teams-webhook: ${{ secrets.TEAMS_WEBHOOK_BRANCHING }}
