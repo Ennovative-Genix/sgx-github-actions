@@ -1,0 +1,68 @@
+fullnameOverride: sso-expressjs
+replicaCount: 1
+revisionHistoryLimit: 2
+containerPort: 3030
+envFrom:
+  secret: sso-expressjs-secrets
+env:
+  - name: PORT
+    value: "3030"
+service:
+  type: ClusterIP
+  port: 3030
+ingress:
+  path: /api/sso
+  pathType: Prefix
+  annotations:
+    alb.ingress.kubernetes.io/target-group-attributes: stickiness.enabled=true,stickiness.type=lb_cookie,stickiness.lb_cookie.duration_seconds=3600
+  alb:
+    groupOrder: "10"
+    rewrite:
+      enabled: true
+      regex: "^/api/sso/(.*)$"
+      replace: "/$1"
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchLabels:
+              app: sso-expressjs
+          topologyKey: kubernetes.io/hostname
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+startupProbe:
+  httpGet:
+    path: /health
+    port: 3030
+  periodSeconds: 10
+  failureThreshold: 30
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 3030
+  initialDelaySeconds: 20
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 3030
+  initialDelaySeconds: 45
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+autoscaling:
+  enabled: false
