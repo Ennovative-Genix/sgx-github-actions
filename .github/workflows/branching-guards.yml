@@ -1,4 +1,7 @@
-# Reusable: Nova branch-name / main-target guards.
+# Reusable: Nova branch-name / target guards.
+# A fix/* pull request may merge only into the branch it was cut from:
+# development, or the same release/* branch. The job name is part of the
+# required check "guards / Branch name and target checks" — do not rename it.
 #
 #   jobs:
 #     guards:
@@ -24,4 +27,6 @@ jobs:
         with:
           head-ref: ${{ github.head_ref }}
           base-ref: ${{ github.base_ref }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
           pr-url: ${{ github.event.pull_request.html_url }}
+          github-token: ${{ github.token }}

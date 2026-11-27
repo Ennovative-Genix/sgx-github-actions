@@ -8,10 +8,16 @@ inputs:
   base-ref:
     description: PR base branch name
     required: true
+  head-sha:
+    description: PR head commit SHA. Required so a fix branch can be traced back to development or the release it was cut from.
+    required: true
   pr-url:
     description: PR HTML URL (for logs)
     required: false
     default: ""
+  github-token:
+    description: Token used to compare the fix branch with development and release branches.
+    required: true
 
 runs:
   using: composite
@@ -21,5 +27,8 @@ runs:
       env:
         HEAD_REF: ${{ inputs.head-ref }}
         BASE_REF: ${{ inputs.base-ref }}
+        HEAD_SHA: ${{ inputs.head-sha }}
         PR_URL: ${{ inputs.pr-url }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
       run: bash "${{ github.action_path }}/branch-guards.sh"
