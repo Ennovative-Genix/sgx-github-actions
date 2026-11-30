@@ -8,15 +8,14 @@ service:
   type: ClusterIP
   port: 8082
 ingress:
-  path: /sim/pos
+  path: /api/isa/pos
   pathType: Prefix
-  extraPaths:
-    - path: /mcp
-      pathType: Prefix
-      serviceName: isa-pos
-      servicePort: 8082
   alb:
     groupOrder: "41"
+    rewrite:
+      enabled: true
+      regex: "^/api/isa/pos/(.*)$"
+      replace: "/$1"
 resources:
   requests:
     cpu: 50m
