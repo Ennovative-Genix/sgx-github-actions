@@ -1,0 +1,4 @@
+replicaCount: 1
+extraEnv:
+  APP_ENV: "prod"
+  AWS_REGION: us-east-1
