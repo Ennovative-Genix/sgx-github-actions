@@ -19,7 +19,7 @@ ingress:
     groupOrder: "10"
     rewrite:
       enabled: true
-      regex: "^/api/sso/(.*)$"
+      regex: "^/api/sso/service/(.*)$"
       replace: "/$1"
 resources:
   requests:
