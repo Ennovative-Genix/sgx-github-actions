@@ -4,13 +4,6 @@ revisionHistoryLimit: 2
 containerPort: 8081
 envFrom:
   secret: isa-inventory-secrets
-env:
-  - name: ISA_INV_HOST
-    value: "0.0.0.0"
-  - name: ISA_INV_PORT
-    value: "8081"
-  - name: OTEL_SERVICE_NAME
-    value: "isa-inventory"
 service:
   type: ClusterIP
   port: 8081
