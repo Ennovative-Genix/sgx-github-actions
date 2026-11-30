@@ -8,15 +8,31 @@ service:
   type: ClusterIP
   port: 8082
 ingress:
-  path: /sim/pos
+  path: /api/isa/pos
   pathType: Prefix
-  extraPaths:
-    - path: /mcp
-      pathType: Prefix
-      serviceName: isa-pos
-      servicePort: 8082
+  annotations:
+    alb.ingress.kubernetes.io/transforms.isa-pos: >
+      [
+        {
+          "type": "url-rewrite",
+          "urlRewriteConfig": {
+            "rewrites": [
+              {
+                "regex": "^/api/isa/pos/sim(/.*)?$",
+                "replace": "/sim/pos$1"
+              },
+              {
+                "regex": "^/api/isa/pos/(.*)$",
+                "replace": "/$1"
+              }
+            ]
+          }
+        }
+      ]
   alb:
-    groupOrder: "41"
+    groupOrder: "51"
+    rewrite:
+      enabled: false
 resources:
   requests:
     cpu: 50m
