@@ -30,7 +30,7 @@ ingress:
         }
       ]
   alb:
-    groupOrder: "41"
+    groupOrder: "40"
     rewrite:
       enabled: false
 resources:
