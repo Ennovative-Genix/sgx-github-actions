@@ -11,15 +11,15 @@ service:
   type: ClusterIP
   port: 3030
 ingress:
-  path: /api/sso
+  path: /sso
   pathType: Prefix
   annotations:
     alb.ingress.kubernetes.io/target-group-attributes: stickiness.enabled=true,stickiness.type=lb_cookie,stickiness.lb_cookie.duration_seconds=3600
   alb:
-    groupOrder: "10"
+    groupOrder: "25"
     rewrite:
       enabled: true
-      regex: "^/api/sso/service/(.*)$"
+      regex: "^/sso/(.*)$"
       replace: "/$1"
 resources:
   requests:
