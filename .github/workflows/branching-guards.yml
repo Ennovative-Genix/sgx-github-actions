@@ -1,7 +1,10 @@
 # Reusable: Nova branch-name / target guards.
-# A fix/* pull request may merge only into the branch it was cut from:
-# development, or the same release/* branch. The job name is part of the
-# required check "guards / Branch name and target checks" — do not rename it.
+# feature/* and fix/* may merge only into the branch they were cut from:
+# development, or the same release/* branch.
+# release/* may merge only into main, development, or another release/*,
+# and must have been cut from main or development.
+# The job name is part of the required check
+# "guards / Branch name and target checks" — do not rename it.
 #
 #   jobs:
 #     guards:
@@ -20,7 +23,7 @@ jobs:
   guards:
     name: Branch name and target checks
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Branch guards
         uses: Ennovative-Genix/sgx-github-actions/branching/branch-guards@chore/branching-strategy

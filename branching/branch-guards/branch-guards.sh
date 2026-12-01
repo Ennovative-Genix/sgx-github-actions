@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # Enforce Nova head/base branch naming rules.
 # Requires: HEAD_REF, BASE_REF.
-# For fix/* also requires: HEAD_SHA, GH_TOKEN, GITHUB_REPOSITORY.
+# For feature/*, fix/*, and release/* also requires: HEAD_SHA, GH_TOKEN, GITHUB_REPOSITORY.
+# release/* ancestry checks also require a full checkout (origin/main, origin/development, all heads).
 # Optional: PR_URL
+#
+# feature/* and fix/* must merge back into the branch they were cut from
+# (development, or the same release/*).
+# release/* may merge only into main, development, or another release/*,
+# and must have been cut from main or development.
 set -euo pipefail
 
 : "${HEAD_REF:?HEAD_REF is required}"
@@ -31,11 +37,11 @@ if [ "$BASE_REF" = "main" ]; then
   esac
 fi
 
-# A fix branch merges back into the branch it was cut from.
+# A feature or fix merges back into the branch it was cut from.
 # development is the source when no release/* branch forked later than that
-# point and this fix contains that later point. The same merge-base as
-# development means the fix was cut from development, so it cannot target a release.
-if [[ "$HEAD_REF" == fix/* ]]; then
+# point and this branch contains that later point. The same merge-base as
+# development means it was cut from development, so it cannot target a release.
+if [[ "$HEAD_REF" == fix/* || "$HEAD_REF" == feature/* ]]; then
   : "${HEAD_SHA:?HEAD_SHA is required}"
   : "${GH_TOKEN:?GH_TOKEN is required}"
   : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
@@ -77,14 +83,85 @@ if [[ "$HEAD_REF" == fix/* ]]; then
       source_ref="$rel_ref"
       source_ahead="$rel_ahead"
     elif [ "$rel_ahead" -eq "$source_ahead" ]; then
-      fail "Fix branch '${HEAD_REF}' matches both '${source_ref}' and '${rel_ref}'. Merge the intended release branch into the fix branch so its source is unambiguous."
+      fail "Branch '${HEAD_REF}' matches both '${source_ref}' and '${rel_ref}'. Merge the intended release branch into this branch so its source is unambiguous."
     fi
   done <<<"$rel_refs"
 
-  echo "fix source=${source_ref}"
+  echo "source=${source_ref}"
   if [ "$BASE_REF" != "$source_ref" ]; then
-    fail "Fix branch '${HEAD_REF}' was created from '${source_ref}'. Open the PR into '${source_ref}' only."
+    fail "Branch '${HEAD_REF}' was created from '${source_ref}'. Open the PR into '${source_ref}' only."
   fi
+fi
+
+# A release merges into main, development, or another release.
+# Its first unique commit must sit on main or development, and it must not
+# contain a feature or hotfix that never landed on those branches.
+if [[ "$HEAD_REF" == release/* ]]; then
+  case "$BASE_REF" in
+    main|development|release/*) ;;
+    *)
+      fail "Release branch '${HEAD_REF}' can only merge into main, development, or another release/* branch (got '${BASE_REF}')."
+      ;;
+  esac
+
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    fail "Release branch checks need a full checkout of the pull request."
+  fi
+  git rev-parse --verify origin/main >/dev/null 2>&1 || fail "Could not find origin/main."
+  git rev-parse --verify origin/development >/dev/null 2>&1 || fail "Could not find origin/development."
+
+  list=$(mktemp)
+  git rev-list --first-parent --reverse HEAD --not origin/main origin/development >"$list"
+  first=$(head -n 1 "$list" || true)
+  rm -f "$list"
+
+  if [ -n "${first}" ]; then
+    if ! parent=$(git rev-parse "${first}^" 2>/dev/null); then
+      fail "Release branch '${HEAD_REF}' must be cut from main or development."
+    fi
+    on_root=0
+    if git merge-base --is-ancestor "$parent" origin/main; then
+      on_root=1
+    fi
+    if git merge-base --is-ancestor "$parent" origin/development; then
+      on_root=1
+    fi
+    if [ "$on_root" -eq 0 ]; then
+      fail "Release branch '${HEAD_REF}' must be cut from main or development."
+    fi
+
+    # Commits on this release's first-parent line, outside main and development.
+    # Another feature, hotfix, or release whose tip sits on that line is the
+    # branch we cut from. A merge commit keeps the other release on the
+    # second parent, so release -> release stays allowed.
+    fp=$(mktemp)
+    git rev-list --first-parent HEAD >"$fp"
+    holders=$(mktemp)
+    git branch -r | sed 's/^[* ]*//' >"$holders"
+    while read -r ref; do
+      [ -n "$ref" ] || continue
+      case "$ref" in
+        "origin/HEAD"*|origin/HEAD) continue ;;
+      esac
+      short=${ref#origin/}
+      [ "$short" = "$HEAD_REF" ] && continue
+      case "$short" in
+        feature/*|hotfix/*|release/*) ;;
+        *) continue ;;
+      esac
+      tip=$(git rev-parse "$ref")
+      if git merge-base --is-ancestor "$tip" origin/main \
+        || git merge-base --is-ancestor "$tip" origin/development; then
+        continue
+      fi
+      if grep -qx "$tip" "$fp"; then
+        rm -f "$fp" "$holders"
+        fail "Release branch '${HEAD_REF}' was cut from '${short}'. Cut it from main or development. Merging another release is done with a pull request, not by branching off it."
+      fi
+    done <"$holders"
+    rm -f "$fp" "$holders"
+  fi
+  echo "release cut ok"
 fi
 
 case "$HEAD_REF" in

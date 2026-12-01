@@ -9,7 +9,7 @@ inputs:
     description: PR base branch name
     required: true
   head-sha:
-    description: PR head commit SHA. Required so a fix branch can be traced back to development or the release it was cut from.
+    description: PR head commit SHA. Required so a feature or fix can be traced to development or the release it was cut from, and so a release can be checked out.
     required: true
   pr-url:
     description: PR HTML URL (for logs)
@@ -22,6 +22,14 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Fetch pull request history
+      if: ${{ startsWith(inputs.head-ref, 'release/') }}
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.head-sha }}
+        fetch-depth: 0
+        token: ${{ inputs.github-token }}
+
     - name: Validate branch names
       shell: bash
       env:

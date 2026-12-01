@@ -6,7 +6,7 @@ Reusable composite actions + workflow wrappers for the org branching strategy:
 | --- | --- |
 | `backmerge-main` | On push to `main`, open/refresh PRs `main → development` and `main → release/*` |
 | `backmerge-notify` | Weekday / PR sync: comment (+ optional Teams) when back-merge PRs conflict or go stale |
-| `branch-guards` | Enforce allowed head names; `main` only accepts `release/*` or `hotfix/*` |
+| `branch-guards` | Enforce allowed head names. `feature/*` and `fix/*` merge only into the branch they were cut from. `release/*` merges only into `main`, `development`, or another `release/*`, and must be cut from `main` or `development`. `main` accepts `release/*` or `hotfix/*`. |
 
 ## Use in an app repo (recommended)
 
