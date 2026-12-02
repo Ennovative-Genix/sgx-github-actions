@@ -46,6 +46,21 @@ on:
         required: false
         type: string
         default: ''
+      codeartifact_domain:
+        description: CodeArtifact domain. Empty skips the token.
+        required: false
+        type: string
+        default: ''
+      codeartifact_domain_owner:
+        description: AWS account ID that owns the CodeArtifact domain.
+        required: false
+        type: string
+        default: ''
+      codeartifact_region:
+        description: Region of the CodeArtifact domain.
+        required: false
+        type: string
+        default: ''
       environment:
         description: Chosen environment from Run workflow. Empty on a push.
         required: false
@@ -254,6 +269,9 @@ jobs:
       k8s_api_host: ${{ needs.env-config.outputs.k8s_api_host }}
       k8s_secret_name: ${{ inputs.k8s_secret_name }}
       k8s_type: ${{ needs.vars.outputs.k8s_type }}
+      codeartifact_domain: ${{ inputs.codeartifact_domain }}
+      codeartifact_domain_owner: ${{ inputs.codeartifact_domain_owner }}
+      codeartifact_region: ${{ inputs.codeartifact_region }}
       namespace: nova-${{ needs.vars.outputs.target_env }}
       product: ${{ inputs.product }}
       service: ${{ inputs.service }}
