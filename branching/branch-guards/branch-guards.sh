@@ -39,8 +39,10 @@ fi
 
 # A feature or fix merges back into the branch it was cut from.
 # development is the source when no release/* branch forked later than that
-# point and this branch contains that later point. The same merge-base as
-# development means it was cut from development, so it cannot target a release.
+# point and this branch contains that later point.
+# When the pull request base is a release/* whose tip is the same commit as
+# development, that release is the source, unless the branch also merges
+# another fix or feature that is not on the release.
 if [[ "$HEAD_REF" == fix/* || "$HEAD_REF" == feature/* ]]; then
   : "${HEAD_SHA:?HEAD_SHA is required}"
   : "${GH_TOKEN:?GH_TOKEN is required}"
@@ -50,6 +52,8 @@ if [[ "$HEAD_REF" == fix/* || "$HEAD_REF" == feature/* ]]; then
     "repos/${GITHUB_REPOSITORY}/compare/development...${HEAD_SHA}")
   IFS=$'\t' read -r dev_mb source_ahead <<<"$dev_line"
   source_ref="development"
+  dev_tip=$(gh api --jq .object.sha \
+    "repos/${GITHUB_REPOSITORY}/git/ref/heads/development")
 
   rel_err=$(mktemp)
   set +e
@@ -75,7 +79,31 @@ if [[ "$HEAD_REF" == fix/* || "$HEAD_REF" == feature/* ]]; then
     rel_line=$(gh api --jq '[.merge_base_commit.sha, .ahead_by] | @tsv' \
       "repos/${GITHUB_REPOSITORY}/compare/${rel_sha}...${HEAD_SHA}")
     IFS=$'\t' read -r rel_mb rel_ahead <<<"$rel_line"
-    [ "$rel_mb" = "$dev_mb" ] && continue
+    if [ "$rel_mb" = "$dev_mb" ]; then
+      # The release tip is the same commit as development, so a fix cut from
+      # either name starts at the same snapshot. Trust the pull request base
+      # when that base is this release and the branch does not merge another
+      # fix or feature that the release does not contain.
+      if [ "$rel_ref" = "$BASE_REF" ] && [ "$rel_sha" = "$dev_tip" ]; then
+        foreign=0
+        extra_parents=$(gh api --jq '.commits[].parents[1:][].sha' \
+          "repos/${GITHUB_REPOSITORY}/compare/${rel_sha}...${HEAD_SHA}")
+        while read -r parent_sha; do
+          [ -n "$parent_sha" ] || continue
+          parent_behind=$(gh api --jq .behind_by \
+            "repos/${GITHUB_REPOSITORY}/compare/${parent_sha}...${rel_sha}")
+          if [ "$parent_behind" != "0" ]; then
+            foreign=1
+            break
+          fi
+        done <<<"$extra_parents"
+        if [ "$foreign" -eq 0 ]; then
+          source_ref="$rel_ref"
+          source_ahead="$rel_ahead"
+        fi
+      fi
+      continue
+    fi
     anc=$(gh api --jq .behind_by \
       "repos/${GITHUB_REPOSITORY}/compare/${dev_mb}...${rel_mb}")
     [ "$anc" = "0" ] || continue
