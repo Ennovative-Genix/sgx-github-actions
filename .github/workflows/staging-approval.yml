@@ -1,0 +1,32 @@
+# Called by the app repo when someone comments on a staging approval issue.
+# The app repo must keep a thin workflow with on: issue_comment, because
+# GitHub runs that event only in the repository where the issue was opened.
+
+name: Staging approval
+
+on:
+  workflow_call:
+
+permissions:
+  issues: write
+  actions: write
+  contents: read
+
+jobs:
+  resume:
+    name: Resume staging deploy
+    if: ${{ github.event.issue.pull_request == null && github.event.issue.state == 'open' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approver list
+        uses: actions/checkout@v4
+
+      - name: Dispatch the deploy when an allowed user comments approve
+        uses: Ennovative-Genix/sgx-github-actions/staging-approval@chore/branching-strategy
+        with:
+          mode: resume
+          token: ${{ secrets.GITHUB_TOKEN }}
+          comment: ${{ github.event.comment.body }}
+          login: ${{ github.event.comment.user.login }}
+          issue: ${{ github.event.issue.number }}
+          body: ${{ github.event.issue.body }}
