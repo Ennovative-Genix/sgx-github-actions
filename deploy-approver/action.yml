@@ -1,0 +1,16 @@
+name: Deploy approver
+description: Fail the run unless the person who clicked Run workflow is listed in .github/stg-approvers.txt.
+
+inputs:
+  actor:
+    description: GitHub username that started this run.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check who clicked Run workflow
+      shell: bash
+      env:
+        ACTOR: ${{ inputs.actor }}
+      run: bash "${{ github.action_path }}/check-approver.sh"

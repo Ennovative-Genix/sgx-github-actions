@@ -1,0 +1,35 @@
+# Reusable: Nova branch-name / target guards.
+# feature/* and fix/* may merge only into the branch they were cut from:
+# development, or the same release/* branch.
+# release/* may merge only into main, development, or another release/*,
+# and must have been cut from main or development.
+# The job name is part of the required check
+# "guards / Branch name and target checks" — do not rename it.
+#
+#   jobs:
+#     guards:
+#       uses: Ennovative-Genix/sgx-github-actions/.github/workflows/branching-guards.yml@k8s-helm
+
+name: Branching — branch guards
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  guards:
+    name: Branch name and target checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Branch guards
+        uses: Ennovative-Genix/sgx-github-actions/branching/branch-guards@k8s-helm
+        with:
+          head-ref: ${{ github.head_ref }}
+          base-ref: ${{ github.base_ref }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          pr-url: ${{ github.event.pull_request.html_url }}
+          github-token: ${{ github.token }}

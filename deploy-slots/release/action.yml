@@ -1,0 +1,63 @@
+name: Release deploy slot
+description: Release a DynamoDB FREE/BUSY lease (holder match, or force).
+
+inputs:
+  iam-role-arn:
+    description: IAM role ARN for OIDC (needs dynamodb UpdateItem/GetItem)
+    required: true
+  table-name:
+    description: DynamoDB table name
+    required: true
+  aws-region:
+    description: AWS region of the table
+    required: true
+  environment:
+    description: Environment key (e.g. qa)
+    required: true
+  holder:
+    description: Expected holder (branch). Ignored when force=true
+    required: false
+    default: ""
+  force:
+    description: Break the lease regardless of holder (true/false)
+    required: false
+    default: "false"
+  released-by:
+    description: Actor releasing the slot
+    required: false
+    default: ""
+  repository:
+    description: owner/name of the caller repo
+    required: false
+    default: ""
+  run-url:
+    description: GitHub Actions run URL
+    required: false
+    default: ""
+  teams-webhook:
+    description: Teams webhook URL (TEAMS_WEBHOOK_BRANCHING); optional
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ inputs.iam-role-arn }}
+        aws-region: ${{ inputs.aws-region }}
+
+    - name: Release slot
+      shell: bash
+      env:
+        DEPLOY_SLOT_TABLE: ${{ inputs.table-name }}
+        DEPLOY_SLOT_REGION: ${{ inputs.aws-region }}
+        ENV_NAME: ${{ inputs.environment }}
+        HOLDER: ${{ inputs.holder }}
+        FORCE: ${{ inputs.force }}
+        RELEASED_BY: ${{ inputs.released-by }}
+        REPO: ${{ inputs.repository }}
+        RUN_URL: ${{ inputs.run-url }}
+        TEAMS_WEBHOOK: ${{ inputs.teams-webhook }}
+      run: bash "${{ github.action_path }}/release.sh"

@@ -1,0 +1,73 @@
+# Reusable: release a DynamoDB deploy-slot lease (holder match or force).
+# Optional Teams notify via TEAMS_WEBHOOK_BRANCHING.
+
+name: Deploy slot — release
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: Environment key (e.g. qa)
+        required: true
+        type: string
+      holder:
+        description: Expected holder (ignored when force=true)
+        required: false
+        type: string
+        default: ""
+      force:
+        description: Break lease regardless of holder
+        required: false
+        type: boolean
+        default: false
+      table_name:
+        required: false
+        type: string
+        default: ""
+      aws_region:
+        required: false
+        type: string
+        default: ""
+    secrets:
+      IAM_ROLE_ARN:
+        required: true
+      TEAMS_WEBHOOK_BRANCHING:
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  release:
+    name: Release ${{ inputs.environment }} slot
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Resolve table / region
+        id: cfg
+        env:
+          IN_TABLE: ${{ inputs.table_name }}
+          IN_REGION: ${{ inputs.aws_region }}
+          VAR_TABLE: ${{ vars.DEPLOY_SLOT_TABLE }}
+          VAR_REGION: ${{ vars.DEPLOY_SLOT_REGION }}
+        run: |
+          set -euo pipefail
+          TABLE="${IN_TABLE:-${VAR_TABLE:-nova-deploy-slots}}"
+          REGION="${IN_REGION:-${VAR_REGION:-ap-south-1}}"
+          echo "table=$TABLE" >> "$GITHUB_OUTPUT"
+          echo "region=$REGION" >> "$GITHUB_OUTPUT"
+
+      - name: Release deploy slot
+        uses: Ennovative-Genix/sgx-github-actions/deploy-slots/release@k8s-helm
+        with:
+          iam-role-arn: ${{ secrets.IAM_ROLE_ARN }}
+          table-name: ${{ steps.cfg.outputs.table }}
+          aws-region: ${{ steps.cfg.outputs.region }}
+          environment: ${{ inputs.environment }}
+          holder: ${{ inputs.holder }}
+          force: ${{ inputs.force && 'true' || 'false' }}
+          released-by: ${{ github.actor }}
+          repository: ${{ github.repository }}
+          run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          teams-webhook: ${{ secrets.TEAMS_WEBHOOK_BRANCHING }}

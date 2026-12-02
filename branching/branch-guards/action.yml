@@ -1,0 +1,42 @@
+name: Branch guards
+description: Validate PR head/base branch names against the Nova branching strategy.
+
+inputs:
+  head-ref:
+    description: PR head branch name
+    required: true
+  base-ref:
+    description: PR base branch name
+    required: true
+  head-sha:
+    description: PR head commit SHA. Required so a feature or fix can be traced to development or the release it was cut from, and so a release can be checked out.
+    required: true
+  pr-url:
+    description: PR HTML URL (for logs)
+    required: false
+    default: ""
+  github-token:
+    description: Token used to compare the fix branch with development and release branches.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch pull request history
+      if: ${{ startsWith(inputs.head-ref, 'release/') }}
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.head-sha }}
+        fetch-depth: 0
+        token: ${{ inputs.github-token }}
+
+    - name: Validate branch names
+      shell: bash
+      env:
+        HEAD_REF: ${{ inputs.head-ref }}
+        BASE_REF: ${{ inputs.base-ref }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        PR_URL: ${{ inputs.pr-url }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+      run: bash "${{ github.action_path }}/branch-guards.sh"

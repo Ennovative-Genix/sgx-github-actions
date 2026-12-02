@@ -1,0 +1,264 @@
+# Reusable deploy for a Nova app.
+# The caller keeps the Run workflow button, the push paths, and the app name.
+# This workflow picks dev, qa, stg, or prod, checks who clicked Run for
+# staging or a special deploy, then calls init.yml.
+#
+#   jobs:
+#     deploy:
+#       uses: Ennovative-Genix/sgx-github-actions/.github/workflows/deploy-app.yml@k8s-helm
+
+name: Deploy app
+
+on:
+  workflow_call:
+    inputs:
+      app_name:
+        description: Name shown on the run summary.
+        required: true
+        type: string
+      app_path:
+        description: Directory that contains the Dockerfile.
+        required: true
+        type: string
+      deployment_name:
+        description: Kubernetes Deployment name.
+        required: true
+        type: string
+      docker_image_name:
+        description: Docker image name.
+        required: true
+        type: string
+      ecr_prefix:
+        description: Middle of the ECR name genix-nova/<prefix>-<env>.
+        required: true
+        type: string
+      service:
+        description: values/<product>/<service>/ folder name.
+        required: true
+        type: string
+      product:
+        description: values/<product>/<service>/ folder name.
+        required: false
+        type: string
+        default: nova
+      k8s_secret_name:
+        description: Kubernetes Secret name. Empty when the app has no synced secret.
+        required: false
+        type: string
+        default: ''
+      environment:
+        description: Chosen environment from Run workflow. Empty on a push.
+        required: false
+        type: string
+        default: ''
+      special:
+        description: true when the special tick is set.
+        required: false
+        type: string
+        default: 'false'
+      special_reason:
+        description: Reason or ticket. Required when special is true.
+        required: false
+        type: string
+        default: ''
+    secrets:
+      IAM_ROLE_ARN:
+        required: true
+      AWS_SECRET_ARN:
+        required: false
+      DEV_KUBE_CONFIG:
+        required: false
+      K8S_INSTANCE_ID:
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  vars:
+    name: Resolve target environment, region, and k8s type
+    runs-on: ubuntu-latest
+    outputs:
+      target_env: ${{ steps.resolve.outputs.target_env }}
+      target_region: ${{ steps.resolve.outputs.target_region }}
+      k8s_type: ${{ steps.resolve.outputs.k8s_type }}
+      special: ${{ steps.resolve.outputs.special }}
+      special_reason: ${{ steps.resolve.outputs.special_reason }}
+    steps:
+      - id: resolve
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_ENV: ${{ inputs.environment }}
+          SPECIAL: ${{ inputs.special }}
+          SPECIAL_REASON: ${{ inputs.special_reason }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          APP_NAME: ${{ inputs.app_name }}
+          DEPLOYMENT_NAME: ${{ inputs.deployment_name }}
+          ECR_PREFIX: ${{ inputs.ecr_prefix }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          SPECIAL="${SPECIAL:-false}"
+          SPECIAL_REASON="$(printf '%s' "${SPECIAL_REASON:-}" | tr '|\r\n`' '    ' | cut -c1-200)"
+
+          case "$REF_NAME" in
+            development)         DEFAULT_ENV=dev ;;
+            feature/*|fix/*)     DEFAULT_ENV=dev ;;
+            release/*|hotfix/*)  DEFAULT_ENV=qa ;;
+            main)                DEFAULT_ENV=prod ;;
+            *)
+              if [ "$SPECIAL" = "true" ]; then
+                DEFAULT_ENV=""
+              else
+                fail "Branch '$REF_NAME' is not deployable. Use development, feature/**, fix/**, release/**, hotfix/** or main (or tick the special condition)."
+              fi ;;
+          esac
+          TARGET_ENV="${INPUT_ENV:-$DEFAULT_ENV}"
+          [ -n "$TARGET_ENV" ] || fail "No environment selected"
+
+          if [ "$SPECIAL" = "true" ]; then
+            [ -n "$SPECIAL_REASON" ] || fail "special condition: enter a reason or ticket in special_reason"
+            [ "$EVENT_NAME" = "workflow_dispatch" ] || fail "the special condition works only with a manual run"
+            case "$TARGET_ENV" in
+              dev|qa|stg) ;;
+              prod) fail "the special condition can never deploy to prod. Prod is deployed only from 'main'." ;;
+              *) fail "Unknown environment '$TARGET_ENV'" ;;
+            esac
+          else
+            case "$TARGET_ENV" in
+              dev)
+                case "$REF_NAME" in
+                  development|feature/*|fix/*) ;;
+                  *) fail "dev can only be deployed from development, feature/** or fix/** (got '$REF_NAME')" ;;
+                esac ;;
+              qa)
+                case "$REF_NAME" in
+                  release/*|hotfix/*) ;;
+                  fix/*)
+                    [ "$EVENT_NAME" = "workflow_dispatch" ] \
+                      || fail "a fix/** branch can only be deployed to qa by a manual run (temporary test)" ;;
+                  *) fail "qa can only be deployed from release/**, hotfix/** or (manual temp test) fix/** (got '$REF_NAME')" ;;
+                esac ;;
+              stg)
+                case "$REF_NAME" in
+                  release/*|hotfix/*) ;;
+                  *) fail "stg can only be deployed from release/** or hotfix/** (got '$REF_NAME'). To test a fix on stg, merge it into the release branch." ;;
+                esac ;;
+              prod)
+                [ "$REF_NAME" = "main" ] \
+                  || fail "prod can only be deployed from 'main' - merge the STG-approved release into main (got '$REF_NAME')" ;;
+              *) fail "Unknown environment '$TARGET_ENV'" ;;
+            esac
+          fi
+
+          case "$TARGET_ENV" in
+            prod|stg) REGION=us-east-1; K8S_TYPE=EKS ;;
+            qa|dev)   REGION=ap-south-1; K8S_TYPE=Kubeadm ;;
+          esac
+
+          echo "target_env=$TARGET_ENV" >> "$GITHUB_OUTPUT"
+          echo "target_region=$REGION" >> "$GITHUB_OUTPUT"
+          echo "k8s_type=$K8S_TYPE" >> "$GITHUB_OUTPUT"
+          echo "special=$SPECIAL" >> "$GITHUB_OUTPUT"
+          echo "special_reason=$SPECIAL_REASON" >> "$GITHUB_OUTPUT"
+          SPECIAL_LABEL=""
+          [ "$SPECIAL" = "true" ] && SPECIAL_LABEL=" [SPECIAL]"
+          echo "Deploying '$REF_NAME' to $TARGET_ENV ($K8S_TYPE, $REGION)$SPECIAL_LABEL"
+
+          SHORT_SHA="${SHA:0:7}"
+          COMMIT_URL="$SERVER_URL/$REPOSITORY/commit/$SHA"
+          NAMESPACE="nova-$TARGET_ENV"
+          ECR_REPO="genix-nova/$ECR_PREFIX-$TARGET_ENV"
+
+          NOTE=""
+          case "$TARGET_ENV:$REF_NAME" in
+            prod:*)                NOTE="PRODUCTION deploy from main. Confirm the release was approved on STG." ;;
+            stg:*)                 NOTE="Promotes the QA-approved release branch to STAGING." ;;
+            qa:fix/*)              NOTE="TEMPORARY TEST of a fix branch on QA - not a release candidate. Redeploy the release branch afterwards." ;;
+            dev:feature/*|dev:fix/*) NOTE="Pre-merge test on shared DEV - the last deploy wins." ;;
+          esac
+          if [ "$SPECIAL" = "true" ]; then
+            NOTE="SPECIAL CONDITION: branch '$REF_NAME' is deployed to $TARGET_ENV outside the normal rules. Reason: $SPECIAL_REASON. Only a user listed in .github/stg-approvers.txt can start this run. Never allowed for prod."
+          fi
+
+          {
+            echo "## Deployment request: $APP_NAME -> $TARGET_ENV"
+            echo
+            echo "| What | Value |"
+            echo "|---|---|"
+            printf '| App | %s (`%s`) |\n' "$APP_NAME" "$DEPLOYMENT_NAME"
+            printf '| Branch | `%s` |\n' "$REF_NAME"
+            printf '| Commit | [`%s`](%s) |\n' "$SHORT_SHA" "$COMMIT_URL"
+            printf '| Triggered by | %s (%s) |\n' "$ACTOR" "$EVENT_NAME"
+            printf '| Special condition | %s |\n' "$SPECIAL"
+            if [ "$SPECIAL" = "true" ]; then printf '| Special reason | %s |\n' "$SPECIAL_REASON"; fi
+            printf '| **Environment** | **%s** |\n' "$TARGET_ENV"
+            printf '| Cluster | %s |\n' "$K8S_TYPE"
+            printf '| Region | %s |\n' "$REGION"
+            printf '| Namespace | `%s` |\n' "$NAMESPACE"
+            printf '| Image repository | `%s` |\n' "$ECR_REPO"
+            echo
+            if [ -n "$NOTE" ]; then echo "> **Note:** $NOTE"; echo; fi
+            echo "_Staging, or a special run, continues only when the person who clicked Run workflow is listed in .github/stg-approvers.txt._"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "::notice title=Deployment request::$APP_NAME | branch $REF_NAME @ $SHORT_SHA -> $TARGET_ENV ($K8S_TYPE, $REGION, namespace $NAMESPACE)${SPECIAL_LABEL:+ | SPECIAL}"
+
+  approval:
+    name: Approval
+    needs: vars
+    if: ${{ needs.vars.outputs.target_env == 'stg' || needs.vars.outputs.special == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approver list
+        uses: actions/checkout@v4
+      - name: Check who clicked Run workflow
+        uses: Ennovative-Genix/sgx-github-actions/deploy-approver@k8s-helm
+        with:
+          actor: ${{ github.actor }}
+
+  env-config:
+    name: Resolve environment configuration
+    needs: [vars, approval]
+    if: ${{ !cancelled() && needs.vars.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.approval.result) }}
+    runs-on: ubuntu-latest
+    environment: ${{ needs.vars.outputs.target_env }}
+    outputs:
+      k8s_api_host: ${{ vars.K8S_API_HOST }}
+    steps:
+      - name: Verify environment variables
+        run: |
+          if [ "${{ needs.vars.outputs.k8s_type }}" != "EKS" ] && [ -z "${{ vars.K8S_API_HOST }}" ]; then
+            echo "::error::Set K8S_API_HOST as a GitHub Environment variable on '${{ needs.vars.outputs.target_env }}' (Settings → Environments → Variables)"
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy
+    needs: [vars, env-config]
+    if: ${{ !cancelled() && needs.vars.result == 'success' && needs.env-config.result == 'success' }}
+    uses: Ennovative-Genix/sgx-github-actions/.github/workflows/init.yml@k8s-helm
+    with:
+      app_path: ${{ inputs.app_path }}
+      deployment_name: ${{ inputs.deployment_name }}
+      docker_context: '.'
+      docker_image_name: ${{ inputs.docker_image_name }}
+      ecr_repository: genix-nova/${{ inputs.ecr_prefix }}-${{ needs.vars.outputs.target_env }}
+      env_region: ${{ needs.vars.outputs.target_region }}
+      environment: ${{ needs.vars.outputs.target_env }}
+      k8s_api_host: ${{ needs.env-config.outputs.k8s_api_host }}
+      k8s_secret_name: ${{ inputs.k8s_secret_name }}
+      k8s_type: ${{ needs.vars.outputs.k8s_type }}
+      namespace: nova-${{ needs.vars.outputs.target_env }}
+      product: ${{ inputs.product }}
+      service: ${{ inputs.service }}
+    secrets:
+      IAM_ROLE_ARN: ${{ secrets.IAM_ROLE_ARN }}
+      AWS_SECRET_ARN: ${{ secrets.AWS_SECRET_ARN }}
+      DEV_KUBE_CONFIG: ${{ secrets.DEV_KUBE_CONFIG }}
+      K8S_INSTANCE_ID: ${{ secrets.K8S_INSTANCE_ID }}
