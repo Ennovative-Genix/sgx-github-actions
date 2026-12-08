@@ -34,6 +34,17 @@ cut_on_development() {
   return 1
 }
 
+# Committer date (YYYY-MM-DD) of that development commit.
+cut_day() {
+  local rel_ref="$1"
+  local cut
+  cut=$(cut_on_development "$rel_ref") || return 1
+  git show -s --format=%cs "$cut"
+}
+
+# A release is current when the development commit it was cut from is on or after this day.
+START_DATE="${START_DATE:-2026-12-02}"
+
 git rev-parse --verify origin/development >/dev/null 2>&1 \
   || { echo "Could not find origin/development"; exit 1; }
 git rev-parse --verify "origin/${RELEASE_REF}" >/dev/null 2>&1 \
@@ -44,6 +55,16 @@ if ! SOURCE_CUT=$(cut_on_development "origin/${RELEASE_REF}"); then
   exit 1
 fi
 echo "source=${RELEASE_REF} cut=${SOURCE_CUT}"
+
+if ! SOURCE_DAY=$(cut_day "origin/${RELEASE_REF}"); then
+  echo "Skip: could not find the cut date for ${RELEASE_REF}. Not opening release back-merge PRs."
+  exit 0
+fi
+echo "source cut date=${SOURCE_DAY} start date=${START_DATE}"
+if [[ "$SOURCE_DAY" < "$START_DATE" ]]; then
+  echo "Skip: ${RELEASE_REF} was cut on ${SOURCE_DAY}, before ${START_DATE}. Not opening back-merge PRs."
+  exit 0
+fi
 
 SHORT_SHA="${SHA:0:7}"
 LABEL="${BACKMERGE_LABEL:-backmerge}"
@@ -116,6 +137,14 @@ while IFS= read -r OTHER; do
   [ "$OTHER" = "$RELEASE_REF" ] && continue
   if ! OTHER_CUT=$(cut_on_development "origin/${OTHER}"); then
     echo "Skip ${OTHER}: could not find where it was cut from development"
+    continue
+  fi
+  if ! OTHER_DAY=$(cut_day "origin/${OTHER}"); then
+    echo "Skip ${OTHER}: could not find where it was cut from development"
+    continue
+  fi
+  if [[ "$OTHER_DAY" < "$START_DATE" ]]; then
+    echo "Skip ${OTHER}: cut on ${OTHER_DAY}, before ${START_DATE}"
     continue
   fi
   if [ "$SOURCE_CUT" = "$OTHER_CUT" ]; then

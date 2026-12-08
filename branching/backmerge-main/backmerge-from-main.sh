@@ -1,11 +1,37 @@
 #!/usr/bin/env bash
-# Open / refresh back-merge PRs: main → development, and main → each open release/*
-# Never auto-merges. Requires: GH_TOKEN, REPO, SHA
+# Open / refresh back-merge PRs: main → development, and main → each release
+# cut from development on or after START_DATE. Older releases are skipped.
+# Never auto-merges. Requires a full checkout. Requires: GH_TOKEN, REPO, SHA
 set -euo pipefail
 
 : "${GH_TOKEN:?GH_TOKEN is required}"
 : "${REPO:?REPO is required}"
 : "${SHA:?SHA is required}"
+
+# A release is current when the development commit it was cut from is on or after this day.
+START_DATE="${START_DATE:-2026-12-02}"
+
+# Newest commit on development's first-parent line that this release contains.
+cut_on_development() {
+  local rel_ref="$1"
+  local commit
+  while read -r commit; do
+    [ -n "$commit" ] || continue
+    if git merge-base --is-ancestor "$commit" "$rel_ref" 2>/dev/null; then
+      printf '%s\n' "$commit"
+      return 0
+    fi
+  done < <(git rev-list --first-parent origin/development)
+  return 1
+}
+
+# Committer date (YYYY-MM-DD) of that development commit.
+cut_day() {
+  local rel_ref="$1"
+  local cut
+  cut=$(cut_on_development "$rel_ref") || return 1
+  git show -s --format=%cs "$cut"
+}
 
 SHORT_SHA="${SHA:0:7}"
 LABEL="${BACKMERGE_LABEL:-backmerge}"
@@ -71,9 +97,19 @@ ensure_pr() {
 
 ensure_pr "development" "chore: back-merge main into development"
 
+echo "start date=${START_DATE}"
+
 while IFS= read -r REL; do
-  [ -z "$REL" ] && continue
+  [ -n "$REL" ] || continue
+  if ! REL_DAY=$(cut_day "origin/${REL}"); then
+    echo "Skip ${REL}: could not find where it was cut from development"
+    continue
+  fi
+  if [[ "$REL_DAY" < "$START_DATE" ]]; then
+    echo "Skip ${REL}: cut on ${REL_DAY}, before ${START_DATE}"
+    continue
+  fi
   ensure_pr "$REL" "chore: back-merge main into ${REL} (hotfix sync)"
-done < <(gh api "repos/${REPO}/branches" --paginate --jq '.[].name' | grep -E '^release/' || true)
+done < <(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/release/*' | sed 's|^origin/||')
 
 echo "Back-merge pass complete"
