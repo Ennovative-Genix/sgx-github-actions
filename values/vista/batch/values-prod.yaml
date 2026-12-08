@@ -1,1 +1,19 @@
 replicaCount: 1
+
+cronJobs:
+  - name: trigger
+    schedule: "30 12 * * *"
+    timeZone: Etc/UTC
+    image: curlimages/curl:8.10.1
+    command: ["curl"]
+    args:
+      - --location
+      - --silent
+      - --show-error
+      - --fail-with-body
+      - --header
+      - "Content-Type: application/json"
+      - --data
+      - '{"bucket": "vista-prd-batch-process", "prefix": "recordings"}'
+      - http://vistabatch.vista-prod.svc.cluster.local:8000/api/v1/batch/run
+    backoffLimit: 0
