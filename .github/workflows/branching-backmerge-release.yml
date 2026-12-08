@@ -1,0 +1,41 @@
+# Reusable: open / refresh PRs from the release that just moved into newer
+# releases and into development. Never auto-merges. Never targets an older release.
+#
+#   jobs:
+#     backmerge:
+#       uses: Ennovative-Genix/sgx-github-actions/.github/workflows/branching-backmerge-release.yml@k8s-helm
+#       with:
+#         release_ref: ${{ github.ref_name }}
+#         sha: ${{ github.sha }}
+
+name: Branching — back-merge from release
+
+on:
+  workflow_call:
+    inputs:
+      release_ref:
+        description: Release branch that just moved
+        required: true
+        type: string
+      sha:
+        description: Tip SHA of that release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  backmerge:
+    name: Open / update forward back-merge PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Back-merge from release
+        uses: Ennovative-Genix/sgx-github-actions/branching/backmerge-release@k8s-helm
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          release-ref: ${{ inputs.release_ref }}
+          sha: ${{ inputs.sha }}

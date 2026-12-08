@@ -1,7 +1,7 @@
 # Reusable: Nova branch-name / target guards.
 # feature/* and fix/* may merge only into the branch they were cut from:
 # development, or the same release/* branch.
-# release/* may merge only into main, development, or another release/*,
+# release/* may merge only into main, development, or a newer release/*,
 # and must have been cut from main or development.
 # The job name is part of the required check
 # "guards / Branch name and target checks" — do not rename it.

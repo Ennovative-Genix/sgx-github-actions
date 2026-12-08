@@ -1,0 +1,40 @@
+name: Back-merge from release
+description: Open or refresh PRs from a release into newer releases and into development. Never auto-merges.
+
+inputs:
+  github-token:
+    description: Token with pull-requests:write and contents:read on the caller repo
+    required: true
+  repository:
+    description: owner/name of the caller repo
+    required: true
+  release-ref:
+    description: Release branch that just moved, for example release/v1.2.3
+    required: true
+  sha:
+    description: Tip SHA of that release
+    required: true
+  label:
+    description: Label applied to back-merge PRs
+    required: false
+    default: backmerge
+
+runs:
+  using: composite
+  steps:
+    - name: Fetch release and development history
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.sha }}
+        fetch-depth: 0
+        token: ${{ inputs.github-token }}
+
+    - name: Create or refresh forward back-merge PRs
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ inputs.repository }}
+        SHA: ${{ inputs.sha }}
+        RELEASE_REF: ${{ inputs.release-ref }}
+        BACKMERGE_LABEL: ${{ inputs.label }}
+      run: bash "${{ github.action_path }}/backmerge-from-release.sh"

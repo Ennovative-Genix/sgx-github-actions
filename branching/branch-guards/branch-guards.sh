@@ -7,14 +7,32 @@
 #
 # feature/* and fix/* must merge back into the branch they were cut from
 # (development, or the same release/*).
-# release/* may merge only into main, development, or another release/*,
+# release/* may merge only into main, development, or a newer release/*,
 # and must have been cut from main or development.
+# An older release may merge into a newer one. A newer release does not merge
+# into an older one.
 set -euo pipefail
 
 : "${HEAD_REF:?HEAD_REF is required}"
 : "${BASE_REF:?BASE_REF is required}"
 
 fail() { echo "::error::$1"; exit 1; }
+
+# Newest commit on development's first-parent line that this release contains.
+# A later merge of the release back into development is not on that first-parent
+# line, so this stays the development commit the release was branched from.
+cut_on_development() {
+  local rel_ref="$1"
+  local commit
+  while read -r commit; do
+    [ -n "$commit" ] || continue
+    if git merge-base --is-ancestor "$commit" "$rel_ref" 2>/dev/null; then
+      printf '%s\n' "$commit"
+      return 0
+    fi
+  done < <(git rev-list --first-parent origin/development)
+  return 1
+}
 
 echo "PR ${PR_URL:-unknown}"
 echo "head=${HEAD_REF}  base=${BASE_REF}"
@@ -138,7 +156,7 @@ if [[ "$HEAD_REF" == fix/* || "$HEAD_REF" == feature/* ]]; then
   fi
 fi
 
-# A release merges into main, development, or another release.
+# A release merges into main, development, or a newer release.
 # Its first unique commit must sit on main or development, and it must not
 # contain a feature or hotfix that never landed on those branches.
 if [[ "$HEAD_REF" == release/* ]]; then
@@ -154,6 +172,23 @@ if [[ "$HEAD_REF" == release/* ]]; then
   fi
   git rev-parse --verify origin/main >/dev/null 2>&1 || fail "Could not find origin/main."
   git rev-parse --verify origin/development >/dev/null 2>&1 || fail "Could not find origin/development."
+
+  if [[ "$BASE_REF" == release/* ]]; then
+    git rev-parse --verify "origin/${BASE_REF}" >/dev/null 2>&1 \
+      || fail "Could not find origin/${BASE_REF}."
+    head_cut=$(cut_on_development HEAD) || head_cut=""
+    base_cut=$(cut_on_development "origin/${BASE_REF}") || base_cut=""
+    if [ -z "$head_cut" ] || [ -z "$base_cut" ]; then
+      fail "Could not tell which of '${HEAD_REF}' and '${BASE_REF}' was cut first. Both releases must be cut from development."
+    fi
+    echo "release cut ${HEAD_REF}=${head_cut} ${BASE_REF}=${base_cut}"
+    if [ "$head_cut" = "$base_cut" ]; then
+      fail "Release '${HEAD_REF}' and '${BASE_REF}' were cut from the same development commit. Merge a fix forward only from an older release into a newer one."
+    fi
+    if ! git merge-base --is-ancestor "$head_cut" "$base_cut"; then
+      fail "Release '${HEAD_REF}' was cut after '${BASE_REF}'. Merge fixes forward, from the older release into the newer one."
+    fi
+  fi
 
   list=$(mktemp)
   git rev-list --first-parent --reverse HEAD --not origin/main origin/development >"$list"
