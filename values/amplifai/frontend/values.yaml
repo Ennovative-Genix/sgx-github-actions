@@ -1,0 +1,52 @@
+fullnameOverride: amplifaiclient
+replicaCount: 1
+revisionHistoryLimit: 2
+containerPort: 80
+imagePullSecrets:
+  - name: ecr-secret
+service:
+  type: ClusterIP
+  port: 80
+ingress:
+  path: /amplifai
+  pathType: Prefix
+  alb:
+    groupOrder: "33"
+    rewrite:
+      enabled: true
+      regex: "^/amplifai/(.*)$"
+      replace: "/$1"
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 64Mi
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchLabels:
+              app: amplifaiclient
+          topologyKey: kubernetes.io/hostname
+readinessProbe:
+  httpGet:
+    path: /
+    port: 80
+  initialDelaySeconds: 60
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+livenessProbe:
+  httpGet:
+    path: /
+    port: 80
+  initialDelaySeconds: 200
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+autoscaling:
+  enabled: false

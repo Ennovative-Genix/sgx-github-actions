@@ -1,0 +1,16 @@
+replicaCount: 1
+envFrom:
+  configMap: amplifaiexpressjs-config
+configMap:
+  enabled: true
+  data:
+    NODE_ENV: development
+    PORT: "5000"
+    LOG_LEVEL: info
+    SMTP_PORT: "587"
+    ALLOWED_ORIGINS: "https://dev.solugenix.com,http://dev-apps-alb-1672189439.ap-south-1.elb.amazonaws.com,https://dev-apps-alb-1672189439.ap-south-1.elb.amazonaws.com"
+    AWS_REGION: ap-south-1
+    REFRESH_TOKEN_COOKIE_NAME: refresh_token
+    REFRESH_TOKEN_TTL_DAYS: "1"
+    EXPIRES_IN: 1h
+    REFRESH_TOKEN_EXPIRES_IN: "1"
