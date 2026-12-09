@@ -11,13 +11,7 @@ configMap:
     NOVA_HELPDESK_SOCKET_PATH: "/api/nova/ai/helpdesk-socket.io"
     NOVA_AGENT_SOCKET_PATH: "/api/nova/ai/agent-socket.io"
     NOVA_SNOW_SERVICE_PATH: "https://dev.solugenix.com/api/snow/service"
-    NOVA_SPEECH_LANGUAGE: "en-US"
-    NOVA_TTS_LANGUAGE: "en"
-    NOVA_TTS_MODEL: "aura-asteria-en"
     NOVA_RESTRICT_TO_ENGLISH: "true"
-    NOVA_LOG_GROUP_NAME: '["/aws/ec2/genix-nova/python/dev"]'
-    NOVA_LOG_TIME_RANGE: "1h"
-    NOVA_LOG_RESULT_LIMIT: "50"
     NOVA_MAX_UPLOAD_FILE_SIZE_MB: "10"
     NOVA_AUTH_TOKEN_REFRESH_BUFFER_SECONDS: "120"
     NOVA_SHOW_RESPONSE_TIME: "false"
