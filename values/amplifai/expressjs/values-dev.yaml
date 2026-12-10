@@ -1,4 +1,6 @@
 replicaCount: 1
+awsIam:
+  roleArn: arn:aws:iam::601266003500:role/amplifai-expressjs-dev
 envFrom:
   configMap: amplifaiexpressjs-config
 configMap:

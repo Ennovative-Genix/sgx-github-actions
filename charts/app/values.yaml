@@ -17,6 +17,12 @@ env: []
 # Map. Helm merges maps, so overlays can add APP_ENV without repeating env.
 extraEnv: {}
 
+# Pod IAM role. Empty skips the ServiceAccount. The pod identity webhook
+# reads eks.amazonaws.com/role-arn and mounts the token. The IAM trust
+# subject must be system:serviceaccount:<namespace>:<fullname>.
+awsIam:
+  roleArn: ""
+
 envFrom:
   secret: ""
   configMap: ""
