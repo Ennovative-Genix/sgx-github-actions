@@ -22,7 +22,7 @@ resources:
     memory: 192Mi
   limits:
     cpu: 500m
-    memory: 512Mi
+    memory: 1000Mi
 affinity:
   podAntiAffinity:
     preferredDuringSchedulingIgnoredDuringExecution:
