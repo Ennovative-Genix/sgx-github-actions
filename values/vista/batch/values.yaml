@@ -22,7 +22,7 @@ resources:
     memory: 512Mi
   limits:
     cpu: 800m
-    memory: 1536Mi
+    memory: 2500Mi
 startupProbe:
   httpGet:
     path: /api/v1/health/
