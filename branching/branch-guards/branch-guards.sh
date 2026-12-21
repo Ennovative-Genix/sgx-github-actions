@@ -10,7 +10,8 @@
 # release/* may merge only into main, development, or a newer release/*,
 # and must have been cut from main or development.
 # An older release may merge into a newer one. A newer release does not merge
-# into an older one.
+# into an older one, unless the pull request has the production label.
+# Optional: PR_LABELS, PR_NUMBER
 set -euo pipefail
 
 : "${HEAD_REF:?HEAD_REF is required}"
@@ -31,6 +32,37 @@ cut_on_development() {
       return 0
     fi
   done < <(git rev-list --first-parent origin/development)
+  return 1
+}
+
+# True when this pull request is labeled production.
+# Prefer PR_LABELS from the workflow event; otherwise read labels from the API.
+has_production_label() {
+  local labels=""
+  local pr_number="${PR_NUMBER:-}"
+  local label
+
+  if [ -n "${PR_LABELS:-}" ]; then
+    labels="$PR_LABELS"
+  else
+    if [ -z "$pr_number" ] && [[ "${PR_URL:-}" =~ /pull/([0-9]+) ]]; then
+      pr_number="${BASH_REMATCH[1]}"
+    fi
+    if [ -n "$pr_number" ] && [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+      labels=$(gh api --paginate --jq '.[].name' \
+        "repos/${GITHUB_REPOSITORY}/issues/${pr_number}/labels")
+    fi
+  fi
+
+  while read -r label; do
+    [ -n "$label" ] || continue
+    label=${label//,/ }
+    for part in $label; do
+      if [ "$(printf '%s' "$part" | tr '[:upper:]' '[:lower:]')" = "production" ]; then
+        return 0
+      fi
+    done
+  done <<<"$labels"
   return 1
 }
 
@@ -157,6 +189,8 @@ if [[ "$HEAD_REF" == fix/* || "$HEAD_REF" == feature/* ]]; then
 fi
 
 # A release merges into main, development, or a newer release.
+# A pull request labeled production may also merge a newer release into an
+# older release, so a sprint release can land on the production release branch.
 # Its first unique commit must sit on main or development, and it must not
 # contain a feature or hotfix that never landed on those branches.
 if [[ "$HEAD_REF" == release/* ]]; then
@@ -176,17 +210,21 @@ if [[ "$HEAD_REF" == release/* ]]; then
   if [[ "$BASE_REF" == release/* ]]; then
     git rev-parse --verify "origin/${BASE_REF}" >/dev/null 2>&1 \
       || fail "Could not find origin/${BASE_REF}."
-    head_cut=$(cut_on_development HEAD) || head_cut=""
-    base_cut=$(cut_on_development "origin/${BASE_REF}") || base_cut=""
-    if [ -z "$head_cut" ] || [ -z "$base_cut" ]; then
-      fail "Could not tell which of '${HEAD_REF}' and '${BASE_REF}' was cut first. Both releases must be cut from development."
-    fi
-    echo "release cut ${HEAD_REF}=${head_cut} ${BASE_REF}=${base_cut}"
-    if [ "$head_cut" = "$base_cut" ]; then
-      fail "Release '${HEAD_REF}' and '${BASE_REF}' were cut from the same development commit. Merge a fix forward only from an older release into a newer one."
-    fi
-    if ! git merge-base --is-ancestor "$head_cut" "$base_cut"; then
-      fail "Release '${HEAD_REF}' was cut after '${BASE_REF}'. Merge fixes forward, from the older release into the newer one."
+    if has_production_label; then
+      echo "production label present: allowing ${HEAD_REF} into ${BASE_REF}"
+    else
+      head_cut=$(cut_on_development HEAD) || head_cut=""
+      base_cut=$(cut_on_development "origin/${BASE_REF}") || base_cut=""
+      if [ -z "$head_cut" ] || [ -z "$base_cut" ]; then
+        fail "Could not tell which of '${HEAD_REF}' and '${BASE_REF}' was cut first. Both releases must be cut from development."
+      fi
+      echo "release cut ${HEAD_REF}=${head_cut} ${BASE_REF}=${base_cut}"
+      if [ "$head_cut" = "$base_cut" ]; then
+        fail "Release '${HEAD_REF}' and '${BASE_REF}' were cut from the same development commit. Merge a fix forward only from an older release into a newer one."
+      fi
+      if ! git merge-base --is-ancestor "$head_cut" "$base_cut"; then
+        fail "Release '${HEAD_REF}' was cut after '${BASE_REF}'. Merge fixes forward, from the older release into the newer one. Add the production label to allow this release into the production release branch."
+      fi
     fi
   fi
 

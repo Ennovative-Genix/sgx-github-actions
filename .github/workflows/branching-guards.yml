@@ -3,6 +3,8 @@
 # development, or the same release/* branch.
 # release/* may merge only into main, development, or a newer release/*,
 # and must have been cut from main or development.
+# A pull request labeled production may merge a newer release into an older
+# release, so a sprint release can land on the production release branch.
 # The job name is part of the required check
 # "guards / Branch name and target checks" — do not rename it.
 #
@@ -32,4 +34,6 @@ jobs:
           base-ref: ${{ github.base_ref }}
           head-sha: ${{ github.event.pull_request.head.sha }}
           pr-url: ${{ github.event.pull_request.html_url }}
+          pr-number: ${{ github.event.pull_request.number }}
+          pr-labels: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           github-token: ${{ github.token }}

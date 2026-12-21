@@ -15,6 +15,14 @@ inputs:
     description: PR HTML URL (for logs)
     required: false
     default: ""
+  pr-number:
+    description: Pull request number. Used to read labels when pr-labels is empty.
+    required: false
+    default: ""
+  pr-labels:
+    description: Comma-separated pull request labels. The production label allows a newer release to merge into an older release.
+    required: false
+    default: ""
   github-token:
     description: Token used to compare the fix branch with development and release branches.
     required: true
@@ -37,6 +45,8 @@ runs:
         BASE_REF: ${{ inputs.base-ref }}
         HEAD_SHA: ${{ inputs.head-sha }}
         PR_URL: ${{ inputs.pr-url }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        PR_LABELS: ${{ inputs.pr-labels }}
         GH_TOKEN: ${{ inputs.github-token }}
         GITHUB_REPOSITORY: ${{ github.repository }}
       run: bash "${{ github.action_path }}/branch-guards.sh"
