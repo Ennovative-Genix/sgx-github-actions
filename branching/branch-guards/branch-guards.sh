@@ -45,13 +45,31 @@ label_is_production() {
 }
 
 # True when this pull request is labeled production.
-# Prefer PR_LABELS from the workflow event; otherwise read labels from the API.
+# Prefer live labels from the API so a re-run sees a label added after the
+# original event. Fall back to PR_LABELS from the workflow event.
 # Match the whole label name. Do not split a label on spaces.
 has_production_label() {
   local labels=""
   local pr_number="${PR_NUMBER:-}"
   local label
   local -a event_labels=()
+
+  if [ -z "$pr_number" ] && [[ "${PR_URL:-}" =~ /pull/([0-9]+) ]]; then
+    pr_number="${BASH_REMATCH[1]}"
+  fi
+  if [ -n "$pr_number" ] && [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    if labels=$(gh api --paginate --jq '.[].name' \
+      "repos/${GITHUB_REPOSITORY}/issues/${pr_number}/labels"); then
+      while read -r label; do
+        [ -n "$label" ] || continue
+        if label_is_production "$label"; then
+          return 0
+        fi
+      done <<<"$labels"
+      return 1
+    fi
+    return 1
+  fi
 
   if [ -n "${PR_LABELS:-}" ]; then
     IFS=',' read -r -a event_labels <<<"${PR_LABELS}"
@@ -60,23 +78,7 @@ has_production_label() {
         return 0
       fi
     done
-    return 1
   fi
-
-  if [ -z "$pr_number" ] && [[ "${PR_URL:-}" =~ /pull/([0-9]+) ]]; then
-    pr_number="${BASH_REMATCH[1]}"
-  fi
-  if [ -n "$pr_number" ] && [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
-    labels=$(gh api --paginate --jq '.[].name' \
-      "repos/${GITHUB_REPOSITORY}/issues/${pr_number}/labels") || return 1
-  fi
-
-  while read -r label; do
-    [ -n "$label" ] || continue
-    if label_is_production "$label"; then
-      return 0
-    fi
-  done <<<"$labels"
   return 1
 }
 

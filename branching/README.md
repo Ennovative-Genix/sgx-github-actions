@@ -50,7 +50,7 @@ jobs:
 name: Branch guards
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited]
     branches: [main, development, 'release/**', 'hotfix/**']
 permissions:
   contents: read
