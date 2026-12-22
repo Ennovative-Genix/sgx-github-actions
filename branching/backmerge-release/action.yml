@@ -1,5 +1,5 @@
 name: Back-merge from release
-description: Open or refresh PRs from a release into newer releases and into development. Never auto-merges.
+description: Open or refresh PRs from a release into newer releases and into development when those targets are missing the release file content. A merge of main into the release does not open forward PRs. Never auto-merges.
 
 inputs:
   github-token:
@@ -22,7 +22,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Fetch release and development history
+    - name: Fetch main, release, and development history
       uses: actions/checkout@v4
       with:
         ref: ${{ inputs.sha }}

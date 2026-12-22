@@ -1,5 +1,5 @@
 name: Back-merge from main
-description: Open or refresh PRs from main into development and into release/* branches cut on or after 2026-12-02. Never auto-merges.
+description: Open or refresh PRs from main into development, the release last merged into main, and newer releases, when those targets are missing main file content. Never auto-merges.
 
 inputs:
   github-token:

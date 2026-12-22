@@ -1,5 +1,7 @@
 # Reusable: open / refresh PRs from the release that just moved into newer
-# releases and into development. Never auto-merges. Never targets an older release.
+# releases and into development, when those targets lack the release file content.
+# A merge of main into the release is sync and does not open forward PRs.
+# Never auto-merges. Never targets an older release.
 #
 #   jobs:
 #     backmerge:

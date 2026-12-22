@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Open / refresh forward PRs from one release into newer releases and into development.
 # Never auto-merges. Never opens a PR into an older release.
-# Requires a full checkout (origin/development and every origin/release/*).
+# A PR is opened only when the target is missing file content from the release.
+# A merge of main into the release is sync, not a new release fix.
+# Requires a full checkout (origin/main, origin/development and every origin/release/*).
 # Requires: GH_TOKEN, REPO, SHA, RELEASE_REF
 set -euo pipefail
 
@@ -9,6 +11,10 @@ set -euo pipefail
 : "${REPO:?REPO is required}"
 : "${SHA:?SHA is required}"
 : "${RELEASE_REF:?RELEASE_REF is required}"
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=../backmerge-lib.sh
+source "${SCRIPT_DIR}/../backmerge-lib.sh"
 
 case "$RELEASE_REF" in
   release/*) ;;
@@ -44,9 +50,16 @@ cut_day() {
 
 # A release is current when the development commit it was cut from is on or after this day.
 START_DATE="${START_DATE:-2026-12-02}"
+LABEL="${BACKMERGE_LABEL:-backmerge}"
+
+ensure_origin_ref "main"
+ensure_origin_ref "development"
+ensure_origin_ref "$RELEASE_REF"
 
 git rev-parse --verify origin/development >/dev/null 2>&1 \
   || { echo "Could not find origin/development"; exit 1; }
+git rev-parse --verify origin/main >/dev/null 2>&1 \
+  || { echo "Could not find origin/main"; exit 1; }
 git rev-parse --verify "origin/${RELEASE_REF}" >/dev/null 2>&1 \
   || { echo "Could not find origin/${RELEASE_REF}"; exit 1; }
 
@@ -66,11 +79,28 @@ if [[ "$SOURCE_DAY" < "$START_DATE" ]]; then
   exit 0
 fi
 
-SHORT_SHA="${SHA:0:7}"
-LABEL="${BACKMERGE_LABEL:-backmerge}"
-
 gh label create "$LABEL" --repo "$REPO" --color BFD4F2 \
   --description "Automated back-merge" 2>/dev/null || true
+
+close_forward_prs() {
+  local REASON="$1"
+  local NUMBER
+  while IFS= read -r NUMBER; do
+    [ -n "$NUMBER" ] || continue
+    gh pr close "$NUMBER" --repo "$REPO" --comment "$REASON"
+  done < <(gh pr list --repo "$REPO" --head "$RELEASE_REF" --state open --label "$LABEL" \
+    --limit 200 --json number --jq '.[].number')
+}
+
+# Merging main into a release updates that release branch, but the new commits
+# already belong on development through main → development.
+if release_content_already_on_main "origin/${RELEASE_REF}"; then
+  echo "Skip: ${RELEASE_REF} has no unique file content beyond main. Not opening forward back-merge PRs."
+  close_forward_prs "Closing: \`${RELEASE_REF}\` has no unique file content beyond \`main\`."
+  exit 0
+fi
+
+SHORT_SHA="${SHA:0:7}"
 
 BODY_FILE=$(mktemp)
 trap 'rm -f "$BODY_FILE"' EXIT
@@ -102,17 +132,23 @@ ensure_pr() {
     return 0
   fi
 
-  local AHEAD
-  AHEAD=$(gh api "repos/${REPO}/compare/${BASE}...${RELEASE_REF}" --jq '.ahead_by')
-  if [ "${AHEAD}" = "0" ]; then
-    echo "Skip: '${BASE}' already contains ${RELEASE_REF}"
+  if ! ensure_origin_ref "$BASE"; then
+    echo "Could not fetch origin/${BASE} for the content check"
+    exit 1
+  fi
+
+  if merge_is_noop "origin/${BASE}" "origin/${RELEASE_REF}"; then
+    echo "Skip: '${BASE}' already has ${RELEASE_REF} file content"
     local EXISTING
     EXISTING=$(gh pr list --repo "$REPO" --base "$BASE" --head "$RELEASE_REF" --state open --json number --jq '.[0].number // empty')
     if [ -n "$EXISTING" ]; then
-      gh pr close "$EXISTING" --repo "$REPO" --comment "Closing: \`${BASE}\` already contains \`${RELEASE_REF}\`."
+      gh pr close "$EXISTING" --repo "$REPO" --comment "Closing: \`${BASE}\` already contains the file content from \`${RELEASE_REF}\`."
     fi
     return 0
   fi
+
+  local AHEAD
+  AHEAD=$(git rev-list --count "origin/${BASE}..origin/${RELEASE_REF}")
 
   local EXISTING
   EXISTING=$(gh pr list --repo "$REPO" --base "$BASE" --head "$RELEASE_REF" --state open --json number --jq '.[0].number // empty')

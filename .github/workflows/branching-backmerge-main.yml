@@ -1,5 +1,7 @@
-# Reusable: open / refresh main → development and main → open release/* PRs.
-# Caller keeps triggers; never auto-merges.
+# Reusable: open / refresh main → development and main → the release last
+# merged into main plus newer releases, when the target is missing main file
+# content. Older releases are skipped. A merge commit with the same tree does
+# not open a PR. Caller keeps triggers; never auto-merges.
 #
 #   jobs:
 #     backmerge:

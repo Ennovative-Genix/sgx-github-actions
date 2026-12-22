@@ -4,7 +4,8 @@ Reusable composite actions + workflow wrappers for the org branching strategy:
 
 | Piece | Purpose |
 | --- | --- |
-| `backmerge-main` | On push to `main`, open/refresh PRs `main → development` and `main → release/*` |
+| `backmerge-main` | On push to `main`, open/refresh PRs `main → development` and `main →` the release last merged into `main` plus newer releases, only when the target is missing `main` file content |
+| `backmerge-release` | On push to `release/*`, open/refresh PRs into `development` and newer releases only when the release has file content `main` does not already have and the target is missing that content |
 | `backmerge-notify` | Weekday / PR sync: comment (+ optional Teams) when back-merge PRs conflict or go stale |
 | `branch-guards` | Enforce allowed head names. `feature/*` and `fix/*` merge only into the branch they were cut from. `release/*` merges only into `main`, `development`, or another `release/*`, and must be cut from `main` or `development`. A newer release may merge into an older release only when the pull request has the `production` label. `main` accepts `release/*` or `hotfix/*`. |
 

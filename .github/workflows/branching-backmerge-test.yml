@@ -1,0 +1,25 @@
+# Runs the back-merge helper tests when branching scripts change.
+name: Branching — back-merge tests
+
+on:
+  push:
+    paths:
+      - "branching/**"
+      - ".github/workflows/branching-backmerge-test.yml"
+  pull_request:
+    paths:
+      - "branching/**"
+      - ".github/workflows/branching-backmerge-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Back-merge helper tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run helper tests
+        run: bash branching/test-backmerge-lib.sh
