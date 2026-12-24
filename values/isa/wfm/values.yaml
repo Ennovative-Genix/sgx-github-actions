@@ -1,0 +1,64 @@
+fullnameOverride: isa-wfm
+replicaCount: 1
+revisionHistoryLimit: 2
+containerPort: 8083
+envFrom:
+  secret: isa-wfm-secrets
+extraEnv:
+  ISA_WFM_CONNECTOR: sim
+  ISA_WFM_SIMULATOR: "false"
+  ISA_WFM_CLOCK_MODE: system
+  ISA_WFM_CONSUMER_ENABLED: "false"
+  OTEL_SERVICE_NAME: isa-wfm
+service:
+  type: ClusterIP
+  port: 8083
+ingress:
+  path: /api/isa/wfm
+  pathType: Prefix
+  alb:
+    groupOrder: "52"
+    rewrite:
+      enabled: true
+      regex: "^/api/isa/wfm/(.*)$"
+      replace: "/$1"
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchLabels:
+              app: isa-wfm
+          topologyKey: kubernetes.io/hostname
+startupProbe:
+  httpGet:
+    path: /health/live
+    port: 8083
+  periodSeconds: 10
+  failureThreshold: 30
+readinessProbe:
+  httpGet:
+    path: /health/ready
+    port: 8083
+  initialDelaySeconds: 20
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+livenessProbe:
+  httpGet:
+    path: /health/live
+    port: 8083
+  initialDelaySeconds: 45
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+autoscaling:
+  enabled: false
